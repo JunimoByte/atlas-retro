@@ -229,6 +229,77 @@ def test_get_browser_name_from_path_returns_unknown_for_no_match(
     assert result == "Unknown"
 
 
+def test_expand_path_by_type_skips_unexpanded_posix_vars(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify unset POSIX $XDG_CONFIG_HOME variables are skipped safely."""
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    profile_module._expand_path_by_type.cache_clear()
+    mock_types = {"Linux": {"HOME": ["$XDG_CONFIG_HOME"]}}
+    with patch.dict(profile_module.PATH_TYPES, mock_types, clear=True):
+        assert profile_module._expand_path_by_type(
+            "HOME", "chrome", "Linux"
+        ) == []
+
+
+def test_get_browser_name_from_path_respects_directory_boundary(
+    tmp_path: Path,
+) -> None:
+    """Verify Chrome path does not falsely match 'Chrome Canary' prefix."""
+    canary = tmp_path / "Chrome Canary" / "Default"
+    canary.mkdir(parents=True)
+    chrome = tmp_path / "Chrome"
+    chrome.mkdir()
+
+    fake_browsers = {
+        "Chrome": {
+            "Linux": [
+                {"Path": str(chrome), "Type": "HOME", "Signature": False}
+            ]
+        }
+    }
+    with patch.object(
+        profile_module, "_expand_path_by_type", return_value=[chrome]
+    ):
+        assert (
+            get_browser_name_from_path(
+                str(canary),
+                browsers_data=fake_browsers,
+                operating_system="Linux",
+            )
+            == "Unknown"
+        )
+
+
+def test_expand_path_by_type_resolves_windows_csidl_for_localized_xp(
+    tmp_path: Path,
+) -> None:
+    """Verify localized XP shell folders resolve when %LOCALAPPDATA% unset."""
+    localized = tmp_path / "Configuracion local" / "Datos de programa"
+    target = localized / "Chrome"
+    target.mkdir(parents=True)
+
+    profile_module._expand_path_by_type.cache_clear()
+    with patch.dict(
+        profile_module.PATH_TYPES,
+        {"Windows": {"LOCALAPPDATA": ["%LOCALAPPDATA%"]}},
+        clear=True,
+    ), patch(
+        "atlas.backup.profile._shell_folder_path_csidl", return_value=localized
+    ):
+        results = profile_module._expand_path_by_type(
+            "LOCALAPPDATA", "Chrome", "Windows"
+        )
+        assert target in results
+
+
+def test_validate_profile_path_rejects_regular_file(tmp_path: Path) -> None:
+    """Verify regular files are rejected even when Signature is False."""
+    regular_file = tmp_path / "not_a_dir"
+    regular_file.write_text("file", encoding="utf-8")
+    assert profile_module._validate_profile_path(regular_file, False) is None
+
+
 # =============================================================================
 # TEST EXECUTION
 # =============================================================================

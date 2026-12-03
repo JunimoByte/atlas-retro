@@ -15,6 +15,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional, Tuple
 
+from atlas.backup.disk import win_long_path
+
 # =============================================================================
 # LOGGING
 # =============================================================================
@@ -117,7 +119,7 @@ def create_zip_info(file_path: Path) -> zipfile.ZipInfo:
     """
     zi = zipfile.ZipInfo()
     try:
-        st = file_path.stat()
+        st = os.stat(win_long_path(file_path))
         zi.date_time = safe_zipinfo_date(file_path, st.st_mtime)
         zi.external_attr = set_file_permissions(st.st_mode)
     except Exception as error:

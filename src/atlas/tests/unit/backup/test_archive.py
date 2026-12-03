@@ -388,13 +388,20 @@ def test_get_zip_output_dir_fallback_on_oserror(
     monkeypatch.setattr(archive, "ZIP_OUTPUT_DIR", None)
 
     orig_makedirs = os.makedirs
+    orig_isdir = os.path.isdir
 
     def fail_makedirs(name, exist_ok=False):
         if "Backup" in str(name) and tempfile.gettempdir() not in str(name):
             raise OSError("Permission denied")
         return orig_makedirs(name, exist_ok=exist_ok)
 
+    def fake_isdir(path):
+        if "Backup" in str(path) and tempfile.gettempdir() not in str(path):
+            return False
+        return orig_isdir(path)
+
     monkeypatch.setattr(os, "makedirs", fail_makedirs)
+    monkeypatch.setattr(os.path, "isdir", fake_isdir)
     out_dir = archive.get_zip_output_dir()
     assert out_dir is not None
     assert str(out_dir).startswith(tempfile.gettempdir())
@@ -453,6 +460,25 @@ def test_generate_zip_name_normal_and_strftime_fallback(
     monkeypatch.setattr(archive, "datetime", FakeDatetimeClass)
     fallback_name = archive.generate_zip_name()
     assert fallback_name.startswith("Unknown_19800512_083015_123456.zip")
+
+
+def test_write_file_to_zip_skips_oversized_on_32bit_python34(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify 32-bit non-streaming runtimes skip files > 256 MB cleanly."""
+    sample = tmp_path / "huge.bin"
+    sample.write_bytes(b"data")
+    zi = zipfile.ZipInfo("huge.bin")
+    zip_dest = tmp_path / "test32.zip"
+
+    monkeypatch.setattr(archive.sys, "version_info", (3, 4, 4))
+    monkeypatch.setattr(archive.struct, "calcsize", lambda _: 4)
+    monkeypatch.setattr(
+        archive, "MAX_32BIT_BUFFER_SIZE", 1
+    )
+
+    with zipfile.ZipFile(str(zip_dest), "w") as zf:
+        assert archive._write_file_to_zip(zf, sample, zi) is False
 
 
 # =============================================================================

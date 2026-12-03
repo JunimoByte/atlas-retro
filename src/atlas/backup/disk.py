@@ -32,6 +32,19 @@ LOGGER = logging.getLogger(__name__)
 # =============================================================================
 
 
+def win_long_path(path) -> str:
+    r"""Apply extended-length \\?\ prefix on Windows when path >= 248 chars."""
+    path_str = str(path)
+    if os.name != "nt" or len(path_str) < 248:
+        return path_str
+    abs_path = os.path.abspath(path_str)
+    if abs_path.startswith("\\\\?\\"):
+        return abs_path
+    if abs_path.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + abs_path[2:]
+    return "\\\\?\\" + abs_path
+
+
 class _FallbackDirEntry:
     """Fallback directory entry emulator for Python 3.4."""
 
@@ -63,16 +76,17 @@ class _FallbackDirEntry:
             return False
 
     def stat(self, follow_symlinks=False):
+        target = win_long_path(self.path)
         if follow_symlinks:
             if self._stat is None:
-                self._stat = os.stat(self.path)
+                self._stat = os.stat(target)
             return self._stat
         else:
             if self._lstat is None:
                 try:
-                    self._lstat = os.lstat(self.path)
+                    self._lstat = os.lstat(target)
                 except AttributeError:
-                    self._lstat = os.stat(self.path)
+                    self._lstat = os.stat(target)
             return self._lstat
 
 
@@ -99,7 +113,7 @@ class _FallbackScandir:
 
     def __enter__(self):
         try:
-            names = os.listdir(self.dir_path)
+            names = os.listdir(win_long_path(self.dir_path))
         except OSError:
             names = []
         return (_FallbackDirEntry(self.dir_path, n) for n in names)
@@ -110,8 +124,9 @@ class _FallbackScandir:
 
 def safe_scandir(path):
     """Return a scandir iterator with fallback for Python 3.4/3.5."""
+    target = win_long_path(path)
     if _os_scandir is not None:
-        entries = _os_scandir(str(path))
+        entries = _os_scandir(target)
         if hasattr(entries, "__enter__"):
             return entries
         return _ScandirContextWrapper(entries)
@@ -130,18 +145,24 @@ def safe_unlink(path: Path) -> None:
         path (Path): Path to the file to delete.
 
     """
+    long_p = win_long_path(path)
+    use_long = long_p != str(path)
     try:
-        if path.exists():
+        exists = os.path.exists(long_p) if use_long else path.exists()
+        if exists:
             try:
-                path.unlink()
+                if use_long:
+                    os.unlink(long_p)
+                else:
+                    path.unlink()
             except PermissionError:
                 # On Windows, read-only files raise PermissionError on unlink.
                 # Clear the read-only attribute and retry.
-                try:
-                    os.chmod(str(path), stat.S_IWRITE)
+                os.chmod(long_p if use_long else str(path), stat.S_IWRITE)
+                if use_long:
+                    os.unlink(long_p)
+                else:
                     path.unlink()
-                except Exception:
-                    raise
     except (OSError, FileNotFoundError) as error:
         LOGGER.warning("Failed to delete {}: {}".format(path, error))
 

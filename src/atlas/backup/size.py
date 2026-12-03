@@ -14,7 +14,7 @@ import os
 import shutil
 import time
 from pathlib import Path
-from typing import Optional, Tuple, Union
+from typing import Callable, Optional, Tuple, Union
 
 from atlas.backup.archive import get_zip_output_dir
 from atlas.backup.disk import safe_scandir
@@ -33,6 +33,15 @@ LOGGER = logging.getLogger(__name__)
 try:
     BLACKLIST_JSON = load_json("blacklist.json")
     SKIP_FOLDERS = {f.lower() for f in BLACKLIST_JSON.get("SKIP_FOLDERS", [])}
+    SKIP_FILE_EXTENSION = {
+        ext.lower() for ext in BLACKLIST_JSON.get("SKIP_FILE_EXTENSION", [])
+    }
+    SKIP_FILE_WITH_EXTENSION = {
+        ext.lower(): {name.lower() for name in names}
+        for ext, names in BLACKLIST_JSON.get(
+            "SKIP_FILE_WITH_EXTENSION", {}
+        ).items()
+    }
 except Exception as error:
     LOGGER.error("Failed to load blacklist.json: {}".format(error))
     raise RuntimeError(
@@ -45,6 +54,7 @@ except Exception as error:
 
 MAX_SCAN_TIME = 300
 MAX_DIR_DEPTH = 50
+MAX_FILE_SIZE = 25 * 1024**3
 
 # =============================================================================
 # EXCEPTIONS
@@ -103,7 +113,7 @@ def format_size(bytes_size: Union[int, float]) -> str:
 
 def get_directory_size(  # noqa: C901
     path_str: Union[str, Path],
-    cancel_callback: Union[None, callable] = None,
+    cancel_callback: Optional[Callable[[], bool]] = None,
 ) -> int:
     """Recursively compute the total size of a directory.
 
@@ -171,7 +181,9 @@ def get_directory_size(  # noqa: C901
                     try:
                         if entry.is_dir(follow_symlinks=False):
                             if entry.name.lower() not in SKIP_FOLDERS:
-                                dir_path = entry.path
+                                dir_path = os.path.join(
+                                    current_dir, entry.name
+                                )
                                 try:
                                     real_dir = os.path.normcase(
                                         os.path.realpath(dir_path)
@@ -184,7 +196,22 @@ def get_directory_size(  # noqa: C901
                                     visited_dirs.add(real_dir)
                                     stack.append((dir_path, depth + 1))
                         elif entry.is_file(follow_symlinks=False):
-                            total += entry.stat(follow_symlinks=False).st_size
+                            file_name = entry.name
+                            _, file_ext = os.path.splitext(file_name)
+                            file_ext = file_ext.lower()
+                            if file_ext in SKIP_FILE_EXTENSION:
+                                continue
+                            if (
+                                file_ext in SKIP_FILE_WITH_EXTENSION
+                                and file_name.lower()
+                                in SKIP_FILE_WITH_EXTENSION[file_ext]
+                            ):
+                                continue
+                            if os.name == "nt" and ":" in file_name:
+                                continue
+                            fsize = entry.stat(follow_symlinks=False).st_size
+                            if fsize <= MAX_FILE_SIZE:
+                                total += fsize
                     except OSError as error:
                         LOGGER.debug(
                             "Error accessing %s: %s", entry.path, error

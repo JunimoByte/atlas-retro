@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from atlas.lib import browsers as browsers_list
+from atlas.lib.directories import _shell_folder_path_csidl
 from atlas.lib.read import load_json
 from atlas.lib.system import get_os_key, normalize_os_key
 
@@ -46,6 +47,13 @@ _PATH_CACHE = {}
 # =============================================================================
 
 
+_WIN_CSIDL_TYPES = {
+    "APPDATA": 0x001A,
+    "LOCALAPPDATA": 0x001C,
+    "COMMONAPPDATA": 0x0023,
+}
+
+
 @lru_cache(maxsize=256)
 def _expand_path_by_type(
     path_type: str, path: str, os_name: str
@@ -61,8 +69,13 @@ def _expand_path_by_type(
         A deduplicated list of resolved candidate Paths.
 
     """
+    type_upper = path_type.upper()
     os_types = PATH_TYPES.get(os_name, {})
-    bases = os_types.get(path_type.upper(), [])
+    bases = list(os_types.get(type_upper, []))
+    if os_name == "Windows" and type_upper in _WIN_CSIDL_TYPES:
+        csidl_path = _shell_folder_path_csidl(_WIN_CSIDL_TYPES[type_upper])
+        if csidl_path is not None:
+            bases.append(str(csidl_path))
     expanded = []
     seen = set()  # Track normalised absolute paths
 
@@ -70,7 +83,9 @@ def _expand_path_by_type(
         expanded_str = os.path.expandvars(os.path.expanduser(base))
         if not expanded_str:
             continue
-        if "%" in base and "%" in expanded_str:
+        if ("%" in base and "%" in expanded_str) or (
+            "$" in base and "$" in expanded_str
+        ):
             continue
         base_path = Path(expanded_str)
         candidates = _expand_wildcard(base_path, Path(path))
@@ -100,7 +115,7 @@ def _validate_profile_path(
         return _PATH_CACHE[cache_key]
 
     try:
-        if not path.exists():
+        if not path.is_dir():
             _PATH_CACHE[cache_key] = None
             return None
 
@@ -271,9 +286,16 @@ def get_browser_name_from_path(
 
             for location in candidate_paths:
                 resolved = _validate_profile_path(location, signature)
-                if resolved and path_lower.startswith(
-                    os.path.normcase(resolved)
-                ):
-                    return name
+                if resolved:
+                    norm_resolved = os.path.normcase(resolved)
+                    norm_prefix = (
+                        norm_resolved
+                        if norm_resolved.endswith((os.sep, "/"))
+                        else norm_resolved + os.sep
+                    )
+                    if path_lower == norm_resolved or path_lower.startswith(
+                        norm_prefix
+                    ):
+                        return name
 
     return "Unknown"

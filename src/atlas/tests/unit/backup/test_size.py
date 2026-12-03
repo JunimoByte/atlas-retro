@@ -79,6 +79,7 @@ def test_get_directory_size_excludes_blacklisted_folder(
     """Verify that blacklisted folders are excluded from size calculation."""
     (tmp_path / "__pycache__").mkdir()
     (tmp_path / "__pycache__" / "hidden.pyc").write_bytes(b"x" * 500)
+    (tmp_path / "skip.tmp").write_bytes(b"x" * 300)
     (tmp_path / "visible.txt").write_bytes(b"x" * 100)
     assert get_directory_size(tmp_path) == 100
 

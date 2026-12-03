@@ -162,6 +162,24 @@ def test_relative_zip_path_preserves_nested_structure(tmp_path: Path) -> None:
     assert rel == "my_base/level1/level2/target.txt"
 
 
+def test_win_long_path_adds_extended_prefix_only_when_long(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify win_long_path prefixes paths >= 248 chars on Windows only."""
+    short = r"C:\short\file.txt"
+    monkeypatch.setattr(disk.os, "name", "nt")
+    assert disk.win_long_path(short) == short
+
+    border = "C:\\" + ("a" * 240)  # length 243 (< 248) stays unprefixed
+    assert disk.win_long_path(border) == border
+
+    long_p = "C:\\" + ("sub\\" * 70) + "file.txt"
+    assert disk.win_long_path(long_p).startswith("\\\\?\\")
+
+    monkeypatch.setattr(disk.os, "name", "posix")
+    assert disk.win_long_path(long_p) == long_p
+
+
 # =============================================================================
 # TEST EXECUTION
 # =============================================================================

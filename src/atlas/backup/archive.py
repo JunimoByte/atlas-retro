@@ -11,6 +11,7 @@ Handles safe compression of browser profile directories with error handling.
 import itertools
 import logging
 import os
+import struct
 import sys
 import zipfile
 from datetime import datetime
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, Optional, Tuple, Union
 
 from atlas.backup.attribute import create_zip_info
-from atlas.backup.disk import relative_zip_path, safe_unlink
+from atlas.backup.disk import relative_zip_path, safe_unlink, win_long_path
 from atlas.backup.filter import scan_files
 from atlas.lib.directories import get_downloads_dir
 
@@ -33,6 +34,7 @@ LOGGER = logging.getLogger(__name__)
 # =============================================================================
 
 CHUNK_SIZE = 1024 * 1024
+MAX_32BIT_BUFFER_SIZE = 256 * 1024 * 1024
 ATLAS_SUBDIR = "Backup"
 ZIP_OUTPUT_DIR = None  # type: Optional[Path]
 
@@ -168,6 +170,29 @@ def _resolve_output_zip_path(zip_name: str) -> Path:
     return zip_path
 
 
+def _open_zip_source(file_path: Path):
+    """Open file using extended-length string only when Windows path >= 248."""
+    long_p = win_long_path(file_path)
+    if long_p != str(file_path):
+        return open(long_p, "rb")
+    return file_path.open("rb")
+
+
+def _exceeds_32bit_limit(file_path: Path) -> bool:
+    """Return True if file size exceeds safe 32-bit buffered read limit."""
+    if struct.calcsize("P") != 4:
+        return False
+    try:
+        if os.stat(win_long_path(file_path)).st_size > MAX_32BIT_BUFFER_SIZE:
+            LOGGER.warning(
+                "Skipped large file on 32-bit runtime: %s", file_path
+            )
+            return True
+    except OSError:
+        pass
+    return False
+
+
 def _stream_write_file(
     zip_file: zipfile.ZipFile,
     file_path: Path,
@@ -175,7 +200,7 @@ def _stream_write_file(
     cancel_callback: Optional[Callable[[], bool]] = None,
 ) -> bool:
     """Stream file content in chunks into zip archive (Python 3.6+)."""
-    with file_path.open("rb") as src_file:
+    with _open_zip_source(file_path) as src_file:
         with zip_file.open(zip_info, "w") as dest_file:
             read = src_file.read
             while True:
@@ -230,7 +255,10 @@ def _write_file_to_zip(
                 zip_file, file_path, zip_info, cancel_callback
             )
 
-        with file_path.open("rb") as src_file:
+        if _exceeds_32bit_limit(file_path):
+            return False
+
+        with _open_zip_source(file_path) as src_file:
             data = src_file.read()
         if cancel_callback and cancel_callback():
             return False
@@ -315,22 +343,29 @@ def _archive_root_names(sources: Iterable[Path]) -> Dict[Path, str]:
 
 def _atomic_finalize_archive(temp_zip_path: Path, zip_path: Path) -> None:
     """Atomically rename temp archive with retry for transient file locks."""
+    import errno
+    import time
+
+    temp_str = str(temp_zip_path)
+    zip_str = str(zip_path)
     last_error = None
     for attempt in range(5):
         try:
-            os.replace(str(temp_zip_path), str(zip_path))
+            os.replace(temp_str, zip_str)
             return
         except OSError as err:
+            if getattr(err, "errno", None) == errno.ENOENT:
+                raise
             last_error = err
             safe_unlink(zip_path)
             try:
-                os.replace(str(temp_zip_path), str(zip_path))
+                os.replace(temp_str, zip_str)
                 return
             except OSError as err2:
+                if getattr(err2, "errno", None) == errno.ENOENT:
+                    raise
                 last_error = err2
                 if attempt < 4:
-                    import time
-
                     time.sleep(0.05 * (attempt + 1))
 
     if last_error:

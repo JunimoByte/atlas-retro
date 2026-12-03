@@ -115,7 +115,9 @@ def scan_files(  # noqa: C901
                         try:
                             if entry.is_dir(follow_symlinks=False):
                                 if entry.name.lower() not in SKIP_FOLDERS:
-                                    dir_path = entry.path
+                                    dir_path = os.path.join(
+                                        current_dir, entry.name
+                                    )
                                     try:
                                         real_dir = os.path.normcase(
                                             os.path.realpath(dir_path)
