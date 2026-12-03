@@ -10,6 +10,7 @@ and user interactions.
 # =============================================================================
 
 import logging
+import threading
 from enum import Enum
 from typing import Any, Dict, Optional
 
@@ -21,6 +22,7 @@ from atlas.display.controls import (
     format_elapsed_time,
     set_connection,
 )
+from atlas.display.popup import show_warning
 from atlas.display.signals import Signals
 from atlas.lib.integration import open_folder
 from atlas.ui.interface import UiDialog
@@ -69,6 +71,8 @@ class Window(QtWidgets.QDialog):
     Handle UI initialization, worker thread management, button controls,
     progress tracking, elapsed time display, and error handling.
     """
+
+    _folder_warning_requested = QtCore.pyqtSignal(str, str, str)
 
     UI_MODE_CONFIG = {
         UIMode.IDLE: (
@@ -129,7 +133,7 @@ class Window(QtWidgets.QDialog):
         signal_map = {
             "backup_started": self._on_backup_started,
             "backup_finished": self.complete,
-            "backup_cancelled": self.reject,
+            "backup_cancelled": self._on_backup_cancelled,
             "progress": self._update_progress,
             "elapsed_time": self._update_elapsed_time,
             "estimated_size": self._set_formatted_size,
@@ -140,6 +144,7 @@ class Window(QtWidgets.QDialog):
         }
         for signal_name, slot in signal_map.items():
             getattr(self.signals, signal_name).connect(slot)
+        self._folder_warning_requested.connect(self._on_folder_warning)
 
     def _setup_ui(self) -> None:
         """Initialize the interface and set up the window."""
@@ -301,8 +306,28 @@ class Window(QtWidgets.QDialog):
         LOGGER.info("Backup completed successfully")
 
     def open_output_folder(self) -> None:
-        """Open the backup output folder."""
-        open_folder()
+        """Open the backup output folder without blocking the UI thread."""
+        thread = threading.Thread(
+            target=open_folder,
+            kwargs={"error_callback": self._folder_warning_requested.emit},
+            daemon=True,
+        )
+        thread.start()
+
+    def _on_folder_warning(
+        self, title: str, message: str, details: str
+    ) -> None:
+        """Show folder warning safely on the main Qt GUI thread."""
+        show_warning(title=title, message=message, details=details)
+
+    def _on_backup_cancelled(self) -> None:
+        """Display cancellation confirmation after worker stops."""
+        msg = (
+            "The backup operation was canceled. You may now safely "
+            "close this window."
+        )
+        self._set_ui_mode(UIMode.ERROR, msg)
+        LOGGER.info("UI updated: backup cancelled")
 
     def _handle_disk_space_error(self, required: str, available: str) -> None:
         """Handle disk space error."""

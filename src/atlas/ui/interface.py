@@ -10,6 +10,7 @@ and buttons.
 
 import logging
 
+from atlas.args import get_version
 from atlas.compatibility.qt import QtCore, QtGui, QtWidgets
 
 # =============================================================================
@@ -57,8 +58,8 @@ class UiDialog:
         """Initialize and arrange all UI components for the main dialog.
 
         Sets up the backdrop, layout, labels, progress bar, and buttons.
-        The window is fixed at _WINDOW_MIN_SIZE and cannot be resized
-        or maximized.
+        The window uses a minimum layout size so it never clips text across
+        DPI settings or font scales.
 
         Args:
             main_dialog: The parent widget to attach all components to.
@@ -68,16 +69,15 @@ class UiDialog:
             from atlas.lib.themes import _is_tiling_wm
 
             main_dialog.setObjectName("MainDialog")
+            main_dialog.setMinimumSize(*_WINDOW_MIN_SIZE)
+            main_dialog.resize(*_WINDOW_MIN_SIZE)
 
             if _is_tiling_wm():
-                # Tiling WMs expect normal, resizable windows to tile
-                # them natively.
-                main_dialog.setMinimumSize(*_WINDOW_MIN_SIZE)
+                # Tiling WMs expect normal windows to tile them natively.
                 main_dialog.setWindowFlags(QtCore.Qt.WindowType.Window)
             else:
-                # Traditional floating desktops use a fixed-size,
-                # custom-decorated dialog.
-                main_dialog.setFixedSize(*_WINDOW_MIN_SIZE)
+                # Traditional floating desktops keep dialog chrome without
+                # locking dimensions so high-DPI / large-font text fits.
                 main_dialog.setWindowFlags(_WINDOW_FLAGS)
 
             self._setup_backdrop(main_dialog)
@@ -137,7 +137,7 @@ class UiDialog:
 
         for attr_name, obj_name in _CONTENT_LABELS:
             label = self._make_label(
-                parent,
+                content_area,
                 base_font,
                 scale=1.1,
                 name=obj_name,
@@ -150,7 +150,7 @@ class UiDialog:
             setattr(self, attr_name, label)
             inner.addWidget(label)
 
-        layout.addWidget(content_area, stretch=1)
+        layout.addWidget(content_area, 1)
 
         self.time_elapsed = self._make_label(
             parent,
@@ -254,9 +254,7 @@ class UiDialog:
         """
         main_dialog.setWindowTitle("Atlas")
         self.title.setText(
-            '<span style="font-size:16pt;">Atlas</span> '
-            '<span style="font-size:11pt; vertical-align:super;">1.2'
-            "</span>"
+            "Atlas <sup><small>{}</small></sup>".format(get_version())
         )
         self.description.setText(
             "Atlas will automatically detect all installed web browsers "

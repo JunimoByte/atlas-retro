@@ -19,6 +19,7 @@ Usage::
 
 import logging
 import os
+import re
 import sys
 
 # =============================================================================
@@ -113,7 +114,8 @@ def _is_tiling_window_manager():
         os.environ.get(variable, "").lower()
         for variable in _LINUX_SESSION_VARIABLES
     )
-    return any(manager in session_name for manager in _TILING_WINDOW_MANAGERS)
+    tokens = set(re.split(r"[:;/,\s+_.\-]+", session_name))
+    return bool(tokens & _TILING_WINDOW_MANAGERS)
 
 
 def _configure_linux_environment():

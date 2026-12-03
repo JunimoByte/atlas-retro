@@ -9,7 +9,7 @@ attributes on the dialog.
 # =============================================================================
 
 import sys
-from typing import Generator
+from typing import Any, Generator
 
 import pytest
 
@@ -81,11 +81,31 @@ def test_retranslate_ui_sets_texts(
     ui_dialog: UiDialog, mock_window: QtWidgets.QWidget
 ) -> None:
     """retranslate_ui should set text on window title and all labels."""
+    from atlas.args import get_version
+
     ui_dialog.setup_ui(mock_window)
     ui_dialog.retranslate_ui(mock_window)
     assert "Atlas" in mock_window.windowTitle()
     assert "Atlas" in ui_dialog.title.text()
+    assert get_version() in ui_dialog.title.text()
+    assert "16pt" not in ui_dialog.title.text()
     assert "Atlas" in ui_dialog.description.text()
+
+
+def test_setup_ui_allows_layout_growth_without_pyqt4_kwargs(
+    ui_dialog: UiDialog, mock_window: QtWidgets.QWidget, monkeypatch: Any
+) -> None:
+    """Ensure setup_ui never uses setFixedSize or addWidget(stretch=)."""
+    orig_add = QtWidgets.QVBoxLayout.addWidget
+
+    # Reject 'stretch' passed as keyword argument just like real PyQt4 SIP
+    def no_kwarg_add(self, *args):
+        return orig_add(self, *args)
+
+    monkeypatch.setattr(QtWidgets.QVBoxLayout, "addWidget", no_kwarg_add)
+    ui_dialog.setup_ui(mock_window)
+    assert mock_window.minimumWidth() >= 407
+    assert mock_window.maximumWidth() > 407
 
 
 # =============================================================================

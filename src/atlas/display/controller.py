@@ -168,13 +168,13 @@ class Controller(QtCore.QObject):
             )
 
     def cancel_backup(self) -> None:
-        """Cancel the current backup operation."""
+        """Cancel the current backup operation asynchronously."""
         if not self._set_state(ControllerState.CANCELLING):
             return
 
         LOGGER.info("Cancelling backup")
         self._stop_elapsed_timer()
-        self._request_worker_shutdown(wait=True)
+        self._request_worker_shutdown(wait=False)
 
     def reset(self) -> None:
         """Explicitly recover from a FAILED state back to idle."""

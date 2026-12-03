@@ -305,6 +305,24 @@ def test_scanned_entries_signal_updates_attribute(window: Window) -> None:
     assert window.latest_scanned_info == "Firefox / default"
 
 
+def test_backup_cancelled_signal_shows_cancel_message(
+    window: Window,
+) -> None:
+    """Verify cancellation switches to ERROR mode instead of closing dialog."""
+    window.signals.backup_cancelled.emit()
+    assert not window.interface.cancel_description.isHidden()
+    assert "canceled" in window.interface.cancel_description.text().lower()
+
+
+def test_folder_warning_signal_invokes_show_warning(window: Window) -> None:
+    """Verify _folder_warning_requested routes warnings to show_warning."""
+    with patch("atlas.display.window.show_warning") as mock_warn:
+        window._folder_warning_requested.emit("Caution", "Missing", "Details")
+        mock_warn.assert_called_once_with(
+            title="Caution", message="Missing", details="Details"
+        )
+
+
 # =============================================================================
 # TEST EXECUTION
 # =============================================================================

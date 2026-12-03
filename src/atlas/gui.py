@@ -62,7 +62,7 @@ def run_gui(args: argparse.Namespace = None) -> int:
     app_inst_fn = getattr(QtWidgets.QApplication, "instance", None)
     app = (
         app_inst_fn() if callable(app_inst_fn) else None
-    ) or QtWidgets.QApplication(sys.argv)
+    ) or QtWidgets.QApplication(sys.argv or ["atlas"])
     win = window.Window()
     themes.initialize(win)
 
