@@ -17,6 +17,7 @@ apt-get install -y --no-install-recommends \
   python3-dev \
   python3-setuptools \
   python3-pyqt4 \
+  libqt4-svg \
   build-essential \
   pkg-config \
   binutils \
@@ -40,7 +41,7 @@ done
 
 echo "==> Building AppDir and Debian package..."
 bash scripts/build_appimage.sh
-bash scripts/build_deb.sh
+ATLAS_SKIP_PYINSTALLER=1 bash scripts/build_deb.sh
 
 echo "==> Setting permissions on build outputs..."
 chmod -R a+rwX dist/

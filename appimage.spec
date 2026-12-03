@@ -17,7 +17,25 @@ import importlib
 import inspect
 import os
 import pkgutil
+import site
 import sys
+import sysconfig
+
+_bsd_extra_paths = []
+if sys.platform.startswith(("freebsd", "openbsd", "netbsd", "dragonfly")):
+    for _scheme in ("posix_prefix", "posix_user"):
+        try:
+            _candidate = sysconfig.get_path("platlib", _scheme)
+            if _candidate and _candidate not in _bsd_extra_paths:
+                _bsd_extra_paths.append(_candidate)
+        except Exception:
+            pass
+    try:
+        for _sp in site.getsitepackages():
+            if _sp not in _bsd_extra_paths:
+                _bsd_extra_paths.append(_sp)
+    except Exception:
+        pass
 
 # =============================================================================
 # QT BINDING DETECTION
@@ -121,7 +139,7 @@ _standard_library_excludes = [
     "pkg_resources",
     "email", "sqlite3", "concurrent", "http", "xml", "html", "pydoc",
     "socket", "ssl", "uuid", "pdb", "optparse", "getopt",
-    "fractions", "decimal", "statistics", "hashlib", "hmac", "secrets",
+    "fractions", "decimal", "statistics", "hmac", "secrets",
     "ftplib", "imaplib", "poplib", "smtplib", "telnetlib", "nntplib", "cgi",
     "cgitb", "wsgiref", "mimetypes",
 ]
@@ -187,7 +205,7 @@ def _safe_build(cls, *args, **kwargs):
 a = _safe_build(
     Analysis,
     ["src/atlas/main.py"],
-    pathex=["src"],
+    pathex=["src"] + _bsd_extra_paths,
     binaries=[],
     datas=datas,
     hiddenimports=hiddenimports,

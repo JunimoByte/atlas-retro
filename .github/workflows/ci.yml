@@ -45,7 +45,8 @@ jobs:
       - name: Verify offline Linux payload
         run: >
           docker run --rm --network none atlas-tests
-          python -m PyInstaller --noconfirm --clean appimage.spec
+          sh -c "python -m PyInstaller --noconfirm --clean appimage.spec &&
+          dist/Atlas.AppDir/usr/bin/atlas --version"
 
       - name: Run tests with networking disabled
         run: docker run --rm --network none atlas-tests

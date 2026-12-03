@@ -36,8 +36,8 @@ Download these official installers on a modern machine (or via a USB drive / loc
 * **Download:** [GitHub pywin32 Releases](https://github.com/mhammond/pywin32/releases)
 * **Installation Note:** Run the installer to register Win32 API extensions for Python.
 
-### 4. PyInstaller 3.2.1 or 3.3.1
-* Modern PyInstaller 5+ dropped Python 3.4 and Windows XP. **PyInstaller 3.2.1** is the recommended, battle-tested version for Windows XP:
+### 4. PyInstaller 3.2.1
+* Modern PyInstaller (3.3+) dropped Windows XP bootloader support (`"not a valid Win32 application"` on XP). **PyInstaller 3.2.1** is the final battle-tested version that produces working Windows XP binaries:
   ```cmd
   python -m pip install pyinstaller==3.2.1
   ```

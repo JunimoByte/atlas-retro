@@ -1,7 +1,9 @@
 ; Atlas Installer Script (Windows XP Compatible)
 
 #define MyAppName "Atlas"
-#define MyAppVersion "1.2"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.2"
+#endif
 #define MyAppPublisher "Michael Dorman"
 #define MyAppURL "https://github.com/JunimoByte/atlas-retro"
 
@@ -40,7 +42,7 @@ AppUpdatesURL={#MyAppURL}
 ; Target Windows XP SP3+
 MinVersion=5.1.2600
 
-DefaultDirName={pf}\{#MyAppName}
+DefaultDirName={localappdata}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 

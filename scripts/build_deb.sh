@@ -77,7 +77,7 @@ project_version() {
 }
 
 
-for command in python install cp; do
+for command in install cp; do
     if ! command -v "$command" >/dev/null 2>&1; then
         echo "Required command not found: $command" >&2
         exit 1
@@ -117,7 +117,9 @@ if [[ ! "$version" =~ ^[0-9A-Za-z.+:~_-]+$ ]]; then
 fi
 
 cd "$project_root"
-"$python_bin" -m PyInstaller --noconfirm --clean appimage.spec
+if [[ "${ATLAS_SKIP_PYINSTALLER:-0}" != "1" || ! -x "$payload" ]]; then
+    "$python_bin" -m PyInstaller --noconfirm --clean appimage.spec
+fi
 
 if [[ ! -x "$payload" ]]; then
     echo "Expected PyInstaller payload was not created: $payload" >&2

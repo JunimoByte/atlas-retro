@@ -33,8 +33,16 @@ atlas = "atlas.main:main"
 testpaths = ["src/atlas/tests/unit"]
 pythonpath = ["src"]
 
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.setuptools.package-data]
 atlas = ["configs/*.json", "configs/*.yaml", "configs/*.yml"]
+
+[tool.setuptools.data-files]
+"share/atlas/configs" = ["configs/*.json"]
+"share/atlas/assets/icons" = ["assets/icons/*"]
+"share/atlas/assets/images" = ["assets/images/*"]
 
 [tool.ruff]
 target-version = "py38"

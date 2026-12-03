@@ -5,9 +5,18 @@
 
 # 1. Ensure the script is run as root
 if [ "$(id -u)" -ne 0 ]; then
-    echo "Atlas requires root privileges to install to /usr/local/."
-    echo "Elevating permissions via sudo..."
-    exec sudo sh "$0" "$@"
+    if command -v sudo >/dev/null 2>&1; then
+        echo "Atlas requires root privileges to install to /usr/local/."
+        echo "Elevating permissions via sudo..."
+        exec sudo sh "$0" "$@"
+    elif command -v doas >/dev/null 2>&1; then
+        echo "Atlas requires root privileges to install to /usr/local/."
+        echo "Elevating permissions via doas..."
+        exec doas sh "$0" "$@"
+    else
+        echo "ERROR: Please run this installer as root (e.g. via su)." >&2
+        exit 1
+    fi
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -29,10 +38,14 @@ fi
 # OS COMPATIBILITY CHECK
 # ==============================================================================
 # Check if running on newer FreeBSD without FreeBSD 10 legacy runtime libraries
-if ! grep -q "libutil.so.9" /var/run/ld-elf.so.hints 2>/dev/null && [ ! -f /lib/libutil.so.9 ] && [ ! -f /usr/lib/libutil.so.9 ]; then
+if ! (ldconfig -r 2>/dev/null | grep -q "libutil.so.9") && [ ! -f /lib/libutil.so.9 ] && [ ! -f /usr/lib/libutil.so.9 ]; then
     echo "Checking for FreeBSD 10 ABI compatibility libraries..."
     if command -v pkg >/dev/null 2>&1; then
-        pkg install -y compat10x-amd64 2>/dev/null || true
+        if [ "$BINARY_NAME" = "Atlas-x86-Portable" ]; then
+            pkg install -y compat10x-i386 2>/dev/null || true
+        else
+            pkg install -y compat10x-amd64 2>/dev/null || true
+        fi
     fi
 fi
 

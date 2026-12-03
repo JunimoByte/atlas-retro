@@ -121,7 +121,7 @@ _standard_library_excludes = [
     'pkg_resources',
     'email', 'sqlite3', 'concurrent', 'http', 'xml', 'html', 'pydoc',
     'socket', 'ssl', 'uuid', 'pdb', 'optparse', 'getopt',
-    'fractions', 'decimal', 'statistics', 'hashlib', 'hmac', 'secrets',
+    'fractions', 'decimal', 'statistics', 'hmac', 'secrets',
     'ftplib', 'imaplib', 'poplib', 'smtplib', 'telnetlib', 'nntplib', 'cgi',
     'cgitb', 'wsgiref', 'mimetypes',
 ]

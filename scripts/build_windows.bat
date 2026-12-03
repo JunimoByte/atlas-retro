@@ -30,8 +30,10 @@ if errorlevel 1 (
 
 for /f "tokens=*" %%V in ('python -c "import sys; print(sys.version.split()[0])"') do set "PY_VER=%%V"
 for /f "tokens=*" %%B in ('python -c "import struct; print('32-bit' if struct.calcsize('P') == 4 else '64-bit')"') do set "PY_BITS=%%B"
+set "APP_VER=1.2"
+for /f "tokens=*" %%A in ('python -c "import sys; sys.path.insert(0, 'src'); from atlas.args import get_version; print(get_version())"') do set "APP_VER=%%A"
 
-echo [OK] Python %PY_VER% (%PY_BITS%) detected.
+echo [OK] Python %PY_VER% (%PY_BITS%) detected. App version: %APP_VER%
 
 REM ---------------------------------------------------------------------------
 REM 2. Verify Qt Binding (PyQt4 preferred, PyQt5 fallback)
@@ -73,19 +75,26 @@ if errorlevel 1 (
     echo.
     echo [ERROR] PyInstaller is not installed.
     echo.
-    echo For Python 3.4.4 on Windows XP, install PyInstaller 3.2.1 or 3.3.1:
+    echo For Python 3.4.4 on Windows XP, install PyInstaller 3.2.1:
     echo   python -m pip install pyinstaller==3.2.1 pywin32
     echo.
     exit /b 1
 )
 
-echo [OK] PyInstaller detected.
+for /f "tokens=*" %%P in ('python -c "import PyInstaller; print(PyInstaller.__version__)"') do set "PYINST_VER=%%P"
+echo [OK] PyInstaller %PYINST_VER% detected.
+python -c "import PyInstaller, sys; ver = tuple(int(x) for x in PyInstaller.__version__.split('.')[:2]); sys.exit(1 if ver >= (3, 3) else 0)" >nul 2>&1
+if errorlevel 1 (
+    echo [WARNING] PyInstaller %PYINST_VER% dropped Windows XP bootloader support.
+    echo           For Windows XP executables, use pyinstaller==3.2.1 instead.
+)
 echo.
 
 REM ---------------------------------------------------------------------------
 REM 4. Compile Standalone Executable via main.spec
 REM ---------------------------------------------------------------------------
 echo Compiling Atlas standalone executable with PyInstaller...
+del /q "dist\Atlas-*-Portable.exe" >nul 2>&1
 python -m PyInstaller main.spec --clean --noconfirm
 if errorlevel 1 (
     echo [ERROR] PyInstaller build failed.
@@ -109,7 +118,7 @@ if not defined ISCC_EXE (
 
 if defined ISCC_EXE (
     echo Compiling Windows XP installer with Inno Setup 5...
-    "%ISCC_EXE%" installer\Atlas.iss
+    "%ISCC_EXE%" /DMyAppVersion=%APP_VER% installer\Atlas.iss
     if errorlevel 1 (
         echo [WARNING] Inno Setup compilation had issues.
     ) else (
