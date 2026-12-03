@@ -49,7 +49,12 @@ def is_elevated() -> bool:
                         return False
             except Exception:
                 pass
-            return ctypes.windll.shell32.IsUserAnAdmin() != 0
+            from ctypes import wintypes
+
+            fn = ctypes.windll.shell32.IsUserAnAdmin
+            fn.argtypes = []
+            fn.restype = wintypes.BOOL
+            return bool(fn())
         else:
             # Other or unsupported systems
             return False

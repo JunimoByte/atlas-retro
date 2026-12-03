@@ -58,11 +58,16 @@ except Exception:
 
 
 class _NullStream:
+    encoding = "utf-8"
+
     def write(self, *args, **kwargs):
         pass
 
     def flush(self):
         pass
+
+    def isatty(self):
+        return False
 
 
 if sys.stdout is None:
@@ -109,8 +114,17 @@ def _show_fatal_dialog(tb_text: str) -> None:
     if sys.platform == "win32":
         try:
             import ctypes
+            from ctypes import wintypes
 
-            ctypes.windll.user32.MessageBoxW(
+            msg_box = ctypes.windll.user32.MessageBoxW
+            msg_box.argtypes = [
+                wintypes.HWND,
+                wintypes.LPCWSTR,
+                wintypes.LPCWSTR,
+                wintypes.UINT,
+            ]
+            msg_box.restype = ctypes.c_int
+            msg_box(
                 0,
                 "Atlas encountered an error during startup:\n\n"
                 + tb_text

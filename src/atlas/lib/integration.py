@@ -13,11 +13,13 @@ opening folders in the system file manager.
 import logging
 import os
 import platform
+import re
+import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from atlas.backup import archive as Archive  # noqa: N812
 from atlas.display.popup import show_warning
@@ -57,7 +59,8 @@ def _is_tiling_window_manager() -> bool:
     session = " ".join(
         os.environ.get(v, "").lower() for v in _LINUX_SESSION_VARIABLES
     )
-    return any(wm in session for wm in _TILING_WINDOW_MANAGERS)
+    tokens = set(re.split(r"[:;/,\s+_.\-]+", session))
+    return bool(tokens & _TILING_WINDOW_MANAGERS)
 
 
 def _is_kde() -> bool:
@@ -136,7 +139,10 @@ def _build_terminal_command(term: str, fm: str, path: str) -> List[str]:
     if term == "wezterm":
         return ["wezterm", "start", "--", fm, path]
     if term in ("xfce4-terminal", "ghostty"):
-        return [term, "-e", "%s %s" % (fm, path)]
+        safe_path = (
+            shlex.quote(path) if any(c.isspace() for c in path) else path
+        )
+        return [term, "-e", "%s %s" % (fm, safe_path)]
     if term == "gnome-terminal":
         return ["gnome-terminal", "--", fm, path]
     return [term, "-e", fm, path]
@@ -483,18 +489,22 @@ def _run_linux_open(folder_path: Path) -> bool:
 
 def _open_posix(folder_path: Path) -> None:
     """Open a folder on POSIX/BSD with multi-stage fallbacks."""
-    # 1. First try Qt's native QDesktopServices if available
-    try:
-        from atlas.compatibility.qt import QtCore, QtGui
+    # Frozen builds carry custom LD_LIBRARY_PATH / QT_PLUGIN_PATH / GIO env;
+    # QDesktopServices.openUrl spawns child processes inheriting those vars.
+    if not getattr(sys, "frozen", False):
+        try:
+            from atlas.compatibility.qt import QtCore, QtGui
 
-        url = QtCore.QUrl.fromLocalFile(str(folder_path))
-        if QtGui.QDesktopServices.openUrl(url):
-            LOGGER.debug("Opened folder via QDesktopServices: %s", folder_path)
-            return
-    except Exception as err:
-        LOGGER.debug("QDesktopServices.openUrl failed: %s", err)
+            url = QtCore.QUrl.fromLocalFile(str(folder_path))
+            if QtGui.QDesktopServices.openUrl(url):
+                LOGGER.debug(
+                    "Opened folder via QDesktopServices: %s", folder_path
+                )
+                return
+        except Exception as err:
+            LOGGER.debug("QDesktopServices.openUrl failed: %s", err)
 
-    # 2. Iterate through candidate desktop openers
+    # Iterate through candidate desktop openers with a sanitized environment
     if _run_linux_open(folder_path):
         return
 
@@ -552,7 +562,23 @@ def _open_folder_platform(folder_path: Path) -> None:
 # =============================================================================
 
 
-def open_folder(folder_path: Optional[Path] = None) -> None:
+def _notify_open_error(
+    title: str,
+    message: str,
+    details: str,
+    error_callback: Optional[Callable[[str, str, str], Any]] = None,
+) -> None:
+    """Route folder warnings to callback or show_warning."""
+    if error_callback is not None:
+        error_callback(title, message, details)
+    else:
+        show_warning(title=title, message=message, details=details)
+
+
+def open_folder(
+    folder_path: Optional[Path] = None,
+    error_callback: Optional[Callable[[str, str, str], Any]] = None,
+) -> None:
     """Resolve and open the selected folder in the file manager.
 
     If no folder is provided, attempt to open the archive output
@@ -562,6 +588,8 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
     Args:
         folder_path (Optional[Path]): Specific path to open.
             Defaults to None.
+        error_callback (Optional[Callable]): Optional callback taking
+            ``(title, message, details)`` for thread-safe UI alerts.
 
     """
     try:
@@ -577,7 +605,7 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
 
         if folder_path is None:
             LOGGER.warning("No folder path available to open")
-            show_warning(
+            _notify_open_error(
                 title="Caution",
                 message="Folder Not Found",
                 details=(
@@ -585,6 +613,7 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
                     "found.\n\n"
                     "It may have been moved or deleted."
                 ),
+                error_callback=error_callback,
             )
             return
 
@@ -595,7 +624,7 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
 
         if not folder.exists():
             LOGGER.warning("Selected folder missing: %s", folder)
-            show_warning(
+            _notify_open_error(
                 title="Caution",
                 message="Folder Not Found",
                 details=(
@@ -603,6 +632,7 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
                     "found.\n\n"
                     "It may have been moved or deleted."
                 ),
+                error_callback=error_callback,
             )
             return
 
@@ -615,7 +645,7 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
             error,
             exc_info=True,
         )
-        show_warning(
+        _notify_open_error(
             title="Caution",
             message="Failed to Open Folder",
             details=(
@@ -624,6 +654,7 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
                 "Please open it manually using your file "
                 "manager."
             ),
+            error_callback=error_callback,
         )
 
     except Exception as error:
@@ -632,7 +663,7 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
             error,
             exc_info=True,
         )
-        show_warning(
+        _notify_open_error(
             title="Caution",
             message="Failed to Open Folder",
             details=(
@@ -640,4 +671,5 @@ def open_folder(folder_path: Optional[Path] = None) -> None:
                 "open the selected folder.\n\n"
                 "Please try again later."
             ),
+            error_callback=error_callback,
         )

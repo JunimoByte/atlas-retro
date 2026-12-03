@@ -454,6 +454,9 @@ def test_build_terminal_command() -> None:
         "xfce4-terminal", "mc", target
     ) == ["xfce4-terminal", "-e", "mc /home/user/backup"]
     assert integration._build_terminal_command(
+        "xfce4-terminal", "mc", "/home/user/My Backup"
+    ) == ["xfce4-terminal", "-e", "mc '/home/user/My Backup'"]
+    assert integration._build_terminal_command(
         "ghostty", "yazi", target
     ) == ["ghostty", "-e", "yazi /home/user/backup"]
     assert integration._build_terminal_command(

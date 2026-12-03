@@ -151,14 +151,13 @@ def _get_windows_candidates() -> list:
 
     my_docs = _shell_folder_path_csidl(0x0005)  # CSIDL_PERSONAL
     if my_docs is not None:
-        candidates.append(my_docs / "Backup")
         candidates.append(my_docs)
 
     candidates.append(_get_downloads_posix_fallback())
 
     userprofile = os.environ.get("USERPROFILE")
     if userprofile:
-        candidates.append(Path(userprofile) / "Backup")
+        candidates.append(Path(userprofile))
 
     return candidates
 
@@ -181,6 +180,15 @@ def _shell_folder_path_csidl(csidl: int = 0x0005) -> Optional[Path]:
         shell32 = ctypes.windll.shell32
         if not hasattr(shell32, "SHGetFolderPathW"):
             return None
+
+        shell32.SHGetFolderPathW.argtypes = [
+            wintypes.HWND,
+            ctypes.c_int,
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+        ]
+        shell32.SHGetFolderPathW.restype = ctypes.HRESULT
 
         buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
         result = shell32.SHGetFolderPathW(None, csidl, None, 0, buf)
@@ -241,6 +249,16 @@ def _shell_known_folder_path() -> Optional[Path]:
 
         shell32 = ctypes.windll.shell32
         ole32 = ctypes.windll.ole32
+
+        shell32.SHGetKnownFolderPath.argtypes = [
+            ctypes.POINTER(_GUID),
+            wintypes.DWORD,
+            wintypes.HANDLE,
+            ctypes.POINTER(ctypes.c_wchar_p),
+        ]
+        shell32.SHGetKnownFolderPath.restype = ctypes.HRESULT
+        ole32.CoTaskMemFree.argtypes = [wintypes.LPVOID]
+        ole32.CoTaskMemFree.restype = None
 
         path_ptr = ctypes.c_wchar_p()
         result = shell32.SHGetKnownFolderPath(
@@ -361,9 +379,8 @@ def _parse_xdg_user_dirs_file() -> Optional[Path]:
         Optional[Path]: Parsed path, or None if unavailable.
 
     """
-    config_home = os.environ.get(
-        "XDG_CONFIG_HOME",
-        os.path.join(str(_user_home()), ".config"),
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
+        str(_user_home()), ".config"
     )
     dirs_file = Path(config_home) / "user-dirs.dirs"
 
@@ -461,9 +478,8 @@ def _get_sandbox_fallback() -> Optional[Path]:
     flatpak_id = os.environ.get("FLATPAK_ID")
     if flatpak_id:
         LOGGER.debug("Flatpak sandbox detected, using XDG_DATA_HOME fallback.")
-        data_home = os.environ.get(
-            "XDG_DATA_HOME",
-            str(_user_home() / ".var" / "app" / flatpak_id / "data"),
+        data_home = os.environ.get("XDG_DATA_HOME") or str(
+            _user_home() / ".var" / "app" / flatpak_id / "data"
         )
         return Path(data_home) / _DOWNLOADS_SUBDIR
 

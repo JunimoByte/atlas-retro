@@ -263,6 +263,36 @@ def test_exe_adjacent_dir_dev() -> None:
         assert result.is_absolute()
 
 
+def test_windows_xp_candidates_avoid_double_backup(tmp_path: Path) -> None:
+    """Verify CSIDL_PERSONAL returns My Documents directly on XP."""
+    my_docs = tmp_path / "My Documents"
+    with patch(
+        "atlas.lib.directories._shell_known_folder_path", return_value=None
+    ), patch(
+        "atlas.lib.directories._shell_folder_path_registry", return_value=None
+    ), patch(
+        "atlas.lib.directories._shell_folder_path_csidl", return_value=my_docs
+    ):
+        candidates = directories._get_windows_candidates()
+        assert my_docs in candidates
+        assert (my_docs / "Backup") not in candidates
+
+
+def test_parse_xdg_user_dirs_empty_env_falls_back_to_home_config(
+    tmp_path: Path,
+) -> None:
+    """Verify empty XDG_CONFIG_HOME falls back cleanly to ~/.config."""
+    config_dir = tmp_path / ".config"
+    config_dir.mkdir()
+    dirs_file = config_dir / "user-dirs.dirs"
+    dirs_file.write_text('XDG_DOWNLOAD_DIR="$HOME/DL"\n', encoding="utf-8")
+
+    with patch.object(Path, "home", return_value=tmp_path), patch.dict(
+        "os.environ", {"XDG_CONFIG_HOME": ""}, clear=True
+    ):
+        assert directories._parse_xdg_user_dirs_file() == tmp_path / "DL"
+
+
 # =============================================================================
 # TEST EXECUTION
 # =============================================================================

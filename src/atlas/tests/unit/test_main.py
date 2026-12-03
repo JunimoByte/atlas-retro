@@ -79,3 +79,10 @@ def test_main_routes_to_cli_when_pyqt_missing() -> None:
                     main.main()
                 assert exc_info.value.code == 0
                 mock_cli.assert_called_once()
+
+
+def test_null_stream_supports_isatty_and_encoding() -> None:
+    """Verify _NullStream safely handles CLI isatty() checks."""
+    stream = main._NullStream()
+    assert stream.isatty() is False
+    assert stream.encoding == "utf-8"

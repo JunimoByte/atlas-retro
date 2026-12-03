@@ -17,9 +17,15 @@ from atlas.backup.pipeline import Pipeline, PipelineResult
 # =============================================================================
 
 
+def _is_tty():
+    """Return True cleanly if stdout is a real TTY."""
+    isatty_fn = getattr(sys.stdout, "isatty", None)
+    return bool(callable(isatty_fn) and isatty_fn())
+
+
 def clear_line():
     """Clear the current terminal line cross-platform."""
-    if sys.stdout.isatty():
+    if _is_tty():
         sys.stdout.write("\r" + " " * 79 + "\r")
         sys.stdout.flush()
 
@@ -34,7 +40,7 @@ def _on_progress(current, total):
     text = "[Backup] Progress: {}% ({}/{} files)".format(
         percent, current, total
     )
-    if sys.stdout.isatty():
+    if _is_tty():
         sys.stdout.write("\r{}".format(text[:78].ljust(78)))
         sys.stdout.flush()
     else:
@@ -44,7 +50,7 @@ def _on_progress(current, total):
 
 
 def _on_scanned(msg):
-    if sys.stdout.isatty():
+    if _is_tty():
         text = "[Scanning] {}".format(msg[:67])
         sys.stdout.write("\r{}".format(text.ljust(78)))
         sys.stdout.flush()
@@ -53,7 +59,7 @@ def _on_scanned(msg):
 def _on_estimated(size):
     clear_line()
     print("Estimated Backup Size: {}".format(size))
-    if sys.stdout.isatty():
+    if _is_tty():
         print()
 
 

@@ -89,6 +89,16 @@ def get_version(*, force_refresh: bool = False) -> str:
             _CACHED_VERSION = resolved
             return _CACHED_VERSION
 
+    try:
+        import importlib.metadata as importlib_metadata
+
+        pkg_ver = importlib_metadata.version("atlas")
+        if pkg_ver:
+            _CACHED_VERSION = pkg_ver
+            return _CACHED_VERSION
+    except Exception:
+        pass
+
     _CACHED_VERSION = "1.2"
     return _CACHED_VERSION
 

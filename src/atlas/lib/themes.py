@@ -268,7 +268,7 @@ class WindowsChromeManager:
 
             dwm_value = ctypes.c_int(value)
             result = dwmapi.DwmSetWindowAttribute(
-                int(window.winId()),
+                ctypes.c_void_p(int(window.winId())),
                 attribute,
                 ctypes.byref(dwm_value),
                 ctypes.sizeof(dwm_value),
@@ -420,8 +420,17 @@ class ImageManager:
                         )
                     )
                 )
-                base_path = os.path.abspath(
+                repo_assets = os.path.abspath(
                     os.path.join(project_root, "assets")
+                )
+                shared_assets = os.path.abspath(
+                    os.path.join(sys.prefix, "share", "atlas", "assets")
+                )
+                base_path = (
+                    repo_assets
+                    if os.path.isdir(repo_assets)
+                    or not os.path.isdir(shared_assets)
+                    else shared_assets
                 )
 
             full_path = os.path.abspath(os.path.join(base_path, filename))
